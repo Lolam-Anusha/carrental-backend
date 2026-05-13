@@ -113,6 +113,28 @@ app.post('/api/reservation', authenticateJWT, async (req, res) => {
     const { carType, pickPlace, dropPlace, pickDate, dropDate, pickTime, dropTime, firstname, lastname, age, phone, email, address, city, zipcode } = req.body;
     const clientId = req.user.id;
     try {
+        // Convert dates to Date objects for comparison
+        const newPickDate = new Date(pickDate);
+        const newDropDate = new Date(dropDate);
+
+        // Check if car is already booked for overlapping dates
+        const existingBooking = await Reservation.findOne({
+            carType: carType,
+            $and: [
+                { pickDate: { $lte: dropDate } },
+                { dropDate: { $gte: pickDate } }
+            ]
+        });
+
+        // If conflict found reject the booking
+        if (existingBooking) {
+            return res.status(409).json({
+                conflict: true,
+                message: `${carType} is already booked from ${existingBooking.pickDate} to ${existingBooking.dropDate}. Please choose different dates or another car.`
+            });
+        }
+
+        // No conflict save the booking
         const reservation = new Reservation({
             owner: clientId,
             firstname: firstname,
@@ -135,7 +157,7 @@ app.post('/api/reservation', authenticateJWT, async (req, res) => {
         res.json(reservation)
     } catch (error) {
         console.log(error)
-        res.json(error)
+        res.status(500).json({ message: "Server error" });
     }
 })
 
